@@ -1,13 +1,12 @@
 ---
-state_version: 1
+state_version: 2
 updated_utc: "2026-12-19"
+config_ref: "ste.config.json"
 project: "Starter Kit Everything (STE)"
 phase: "P0 Template Foundation"
 mode: "PLANNING_ONLY"
 steered: false
 preset: "unset"
-canonical_language: "en"
-operator_language: "auto"
 active_role: "lead"
 audit_protocol: "AUDIT_BY_EXCEPTION"
 verification_protocol: "BUILDER_SELF_VERIFY_FIRST"
@@ -31,9 +30,9 @@ next_action: "Run /steer (or read .opencode/skills/steer/SKILL.md on harnesses w
 Living state file for agentic orchestration. `active_task: null` means the repository is in **read-only / planning / research / steering mode** — no production code edits are permitted.
 
 ## 2. Steer Fields
-- `steered`: `false` until `/steer` applies a preset. A fresh template must be steered before any `/plan` or `/task`; `/steer` is always allowed when `active_task: null`.
+- Declared settings live in `ste.config.json` (SSOT, ADR-003): `profile`, `steered`, `preset`, language, budgets, gates. This file is runtime state and keeps a read-only mirror of `steered`/`preset`; on conflict the config wins and `ste-check` fails.
 - `preset`: one id from `docs/presets/README.md` (`generic`, `fullstack-web`, `frontend-web`, `backend-api`, `mobile`, `desktop`, `data-ml-ai`, `cli-library`, `automation-devops`, `game-interactive`, `systems-embedded`, `custom`).
-- `canonical_language`: docs SSOT language (always `en`). `operator_language`: conversation language; `auto` = mirror the operator.
+- `canonical_language: en` and `operator_language` (`auto` = mirror) live in `ste.config.json` `language`.
 - `base_commit`: `null` in template/unsteered state. When authorizing a task, set it to a **real commit SHA** (`git rev-parse HEAD`); never the literal `"HEAD"`.
 
 ## 3. Read Map

@@ -3,7 +3,7 @@
 // Subcommands: check [root] | init <target> [--force]
 // Node is STE tooling only — never a dependency of user projects.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -41,6 +41,28 @@ function frontmatter(text) {
   if (text == null) return null;
   const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   return m ? m[1] : null;
+}
+
+const DEFAULT_BUDGET = {
+  alwaysLoadedMaxTokens: 2000, agentsMaxLines: 100, adapterMaxLines: 20,
+  stateMaxLines: 60, handoffMaxLines: 80, taskPacketMaxLines: 40,
+};
+
+function loadConfig(root) {
+  const text = readText(root, "ste.config.json");
+  const cfg = { profile: "mvp", steered: false, preset: "unset", budget: { ...DEFAULT_BUDGET }, gates: { tbdVerifyBlockedInProduction: true }, upgrade: { sourceRef: "upstream/main", operatorOwned: [] } };
+  if (text == null) return cfg;
+  try {
+    const parsed = JSON.parse(text);
+    return {
+      ...cfg, ...parsed,
+      budget: { ...DEFAULT_BUDGET, ...(parsed.budget ?? {}) },
+      gates: { ...cfg.gates, ...(parsed.gates ?? {}) },
+      upgrade: { ...cfg.upgrade, ...(parsed.upgrade ?? {}) },
+    };
+  } catch {
+    return cfg;
+  }
 }
 
 function walkMd(root, dirs) {
@@ -98,6 +120,9 @@ const REQUIRED = [
   ".handoff/STATE.md", ".handoff/latest.md", ".handoff/plans/PLAN-REGISTER.md", ".handoff/tasks/TASK-INDEX.md",
   "docs/project/threat-model.md", ".github/dependabot.yml", "hooks/pre-commit",
   ".claude/settings.json",
+  "ste.config.json", "docs/schemas/ste.config.schema.json", "docs/PROFILES.md",
+  ".opencode/skills/mvp/SKILL.md", ".opencode/commands/mvp.md",
+  ".opencode/skills/promote/SKILL.md", ".opencode/commands/promote.md",
   ".handoff/tasks/TASK-000-EXAMPLE.md", ".handoff/research/BRIEF-TEMPLATE.md",
   ".handoff/steering/STEER-TEMPLATE.md", "scripts/ste-check.ps1",
 ];
@@ -116,7 +141,7 @@ function parseJson(text, rel, errs) {
 
 function testJson(root, errs) {
   const parsed = {};
-  for (const rel of ["opencode.json", ".agents/skills.json", ".claude/settings.json"]) {
+  for (const rel of ["opencode.json", ".agents/skills.json", ".claude/settings.json", "ste.config.json", "docs/schemas/ste.config.schema.json"]) {
     const text = readText(root, rel);
     if (text == null) continue;
     parsed[rel] = parseJson(text, rel, errs);
@@ -237,10 +262,17 @@ function testSteeredState(root, errs) {
   if (text == null) return;
   const fm = frontmatter(text);
   if (fm == null) { errs.add("agent-state.md missing frontmatter"); return; }
-  const sm = fm.match(/^steered:\s*(true|false)\s*$/m);
-  if (!sm) { errs.add("agent-state.md missing boolean steered field"); return; }
-  const steered = sm[1] === "true";
-  const preset = (fm.match(/^preset:\s*"?([^"\r\n]+)"?/m) ?? [])[1]?.trim() ?? "";
+  const cfg = loadConfig(root);
+  const steered = cfg.steered === true;
+  const preset = String(cfg.preset ?? "");
+  const mirrorSteered = fm.match(/^steered:\s*(true|false)\s*$/m);
+  const mirrorPreset = fm.match(/^preset:\s*"?([^"\r\n]+)"?/m);
+  if (mirrorSteered && (mirrorSteered[1] === "true") !== steered) {
+    errs.add(`agent-state.md mirror 'steered: ${mirrorSteered[1]}' conflicts with ste.config.json steered=${steered} (config is SSOT)`);
+  }
+  if (mirrorPreset && mirrorPreset[1].trim() !== preset) {
+    errs.add(`agent-state.md mirror 'preset: ${mirrorPreset[1].trim()}' conflicts with ste.config.json preset=${preset} (config is SSOT)`);
+  }
   let markers = 0;
   const hits = [];
   for (const rel of ["VERIFY.md", "docs/project/invariant-cheatsheet.md"]) {
@@ -264,9 +296,9 @@ function testSteeredState(root, errs) {
 // ---- budget & mandate (T3) ------------------------------------------------
 
 const ALWAYS_LOADED = ["AGENTS.md", "CLAUDE.md", ".handoff/STATE.md"];
-const TOKEN_BUDGET = 2000;
 
 function testBudget(root, errs) {
+  const b = loadConfig(root).budget;
   const files = new Map();
   const addFile = (rel) => {
     if (files.has(rel)) return;
@@ -285,12 +317,12 @@ function testBudget(root, errs) {
     const lines = t.trimEnd().split(/\r?\n/).length;
     total += tok;
     console.log(`budget: ${rel} ${lines} lines, ~${tok} tokens`);
-    const limit = rel === "AGENTS.md" ? 100 : rel === "CLAUDE.md" ? 20 : rel === ".handoff/STATE.md" ? 60 : null;
+    const limit = rel === "AGENTS.md" ? b.agentsMaxLines : rel === "CLAUDE.md" ? b.adapterMaxLines : rel === ".handoff/STATE.md" ? b.stateMaxLines : null;
     if (limit && lines > limit) errs.add(`${rel} exceeds ${limit} lines (${lines})`);
     errs.bump();
   }
-  console.log(`budget: total ~${total} / ${TOKEN_BUDGET} tokens`);
-  if (total > TOKEN_BUDGET) errs.add(`Always-loaded context exceeds budget: ~${total} > ${TOKEN_BUDGET} tokens`);
+  console.log(`budget: total ~${total} / ${b.alwaysLoadedMaxTokens} tokens`);
+  if (total > b.alwaysLoadedMaxTokens) errs.add(`Always-loaded context exceeds budget: ~${total} > ${b.alwaysLoadedMaxTokens} tokens`);
   errs.bump();
 }
 
@@ -304,7 +336,8 @@ function testInvariantsMandate(root, errs) {
 }
 
 function testLineBudgets(root, errs) {
-  for (const [rel, max] of [[".handoff/latest.md", 80], [".handoff/STATE.md", 60]]) {
+  const b = loadConfig(root).budget;
+  for (const [rel, max] of [[".handoff/latest.md", b.handoffMaxLines], [".handoff/STATE.md", b.stateMaxLines]]) {
     const t = readText(root, rel);
     if (t == null) continue;
     const lines = t.trimEnd().split(/\r?\n/).length;
@@ -316,12 +349,96 @@ function testLineBudgets(root, errs) {
 function testTemplateFence(root, errs) {
   const t = readText(root, "docs/project/task-packet-template.md");
   if (t == null) return;
+  const max = loadConfig(root).budget.taskPacketMaxLines;
   const fences = [];
   t.split(/\r?\n/).forEach((l, i) => { if (l.startsWith("```")) fences.push(i); });
   if (fences.length < 2) { errs.add("task-packet-template.md missing fenced template block"); return; }
   const body = fences[1] - fences[0] - 1;
-  if (body > 40) errs.add(`task-packet-template.md fence body exceeds 40 lines (${body})`);
+  if (body > max) errs.add(`task-packet-template.md fence body exceeds ${max} lines (${body})`);
   errs.bump();
+}
+
+// ---- config schema (T6) --------------------------------------------------
+
+const CONFIG_ENUMS = {
+  profile: ["mvp", "production"],
+  "language.canonical": ["en"],
+  version: [1],
+};
+
+function getPath(obj, dotted) {
+  return dotted.split(".").reduce((acc, k) => (acc == null ? undefined : acc[k]), obj);
+}
+
+function testConfigSchema(root, errs) {
+  const text = readText(root, "ste.config.json");
+  if (text == null) return;
+  let cfg;
+  try { cfg = JSON.parse(text); } catch { errs.add("Invalid JSON in ste.config.json"); return; }
+  for (const [dotted, allowed] of Object.entries(CONFIG_ENUMS)) {
+    const v = getPath(cfg, dotted);
+    if (!allowed.includes(v)) errs.add(`ste.config.json '${dotted}' must be one of [${allowed.join(", ")}] (got ${JSON.stringify(v)})`);
+  }
+  const b = cfg.budget ?? {};
+  for (const [k, v] of Object.entries(b)) {
+    if (!Number.isInteger(v) || v <= 0) errs.add(`ste.config.json budget.${k} must be a positive integer (got ${JSON.stringify(v)})`);
+  }
+  if (!Array.isArray(cfg.upgrade?.operatorOwned)) errs.add("ste.config.json upgrade.operatorOwned must be an array");
+  if (cfg.steered) {
+    const adrs = existsSync(join(root, "docs/adr")) ? readdirSync(join(root, "docs/adr")) : [];
+    if (!adrs.some((n) => /-stack-.*\.md$/.test(n))) errs.add("ste.config.json steered=true requires a stack ADR");
+  }
+  console.log(`config: profile=${cfg.profile} preset=${cfg.preset} steered=${cfg.steered}`);
+  errs.bump();
+}
+
+// ---- upgrade (T6) --------------------------------------------------------
+
+function isOperatorOwned(rel, patterns) {
+  return patterns.some((p) => {
+    if (p.endsWith("/*") || p.endsWith("/")) {
+      const base = p.replace(/\/\*?$/, "");
+      return rel === base || rel.startsWith(base + "/");
+    }
+    if (p.includes("*")) {
+      const re = new RegExp("^" + p.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
+      return re.test(rel);
+    }
+    return rel === p;
+  });
+}
+
+function gitOut(args, cwd) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  return r.status === 0 ? r.stdout : null;
+}
+
+function runUpgrade(root, dryRun) {
+  const cfg = loadConfig(root);
+  const ref = cfg.upgrade.sourceRef || "upstream/main";
+  const owned = cfg.upgrade.operatorOwned || [];
+  const source = gitOut(["rev-parse", "--verify", ref], root);
+  if (source == null) { console.error(`upgrade: ref '${ref}' not found. Fetch it first (git fetch upstream).`); return 2; }
+  const changed = gitOut(["diff", "--name-only", "HEAD", source.trim()], root);
+  if (changed == null) { console.error("upgrade: git diff failed (is this a git repo?)"); return 2; }
+  const files = changed.split(/\r?\n/).filter(Boolean);
+  const toUpdate = files.filter((f) => !isOperatorOwned(f, owned));
+  const skipped = files.filter((f) => isOperatorOwned(f, owned));
+  console.log(`upgrade: ${ref} (${source.trim().slice(0, 8)}): ${files.length} changed file(s)`);
+  for (const f of skipped) console.log(`  SKIP (operator-owned): ${f}`);
+  for (const f of toUpdate) console.log(`  ${dryRun ? "WOULD UPDATE" : "UPDATE"}: ${f}`);
+  if (!dryRun) {
+    for (const f of toUpdate) {
+      const blob = spawnSync("git", ["show", `${source.trim()}:${f}`], { cwd: root, encoding: "utf8" });
+      if (blob.status !== 0) continue;
+      mkdirSync(dirname(join(root, f)), { recursive: true });
+      writeFileSync(join(root, f), blob.stdout);
+    }
+    console.log("upgrade: done. Review the diff, then run node scripts/ste.mjs check.");
+  } else {
+    console.log("upgrade: dry run only (add --apply to write).");
+  }
+  return 0;
 }
 
 // ---- evidence & grounding (T7) -------------------------------------------
@@ -408,6 +525,7 @@ function runCheck(root) {
   testInvariantsMandate(root, errs);
   testLineBudgets(root, errs);
   testTemplateFence(root, errs);
+  testConfigSchema(root, errs);
   testEvidence(root, errs);
   testHandoffClaims(root, errs);
   testTbdVerify(root, errs);
@@ -597,7 +715,10 @@ function main(argv) {
   if (cmd === "hooks") {
     return runHooks(repoRoot, rest.includes("--install"));
   }
-  console.error("Usage: ste.mjs check [root] | detect [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | init <target> [--force]");
+  if (cmd === "upgrade") {
+    return runUpgrade(repoRoot, !rest.includes("--apply"));
+  }
+  console.error("Usage: ste.mjs check [root] | detect [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 

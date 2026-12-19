@@ -12,7 +12,7 @@ metadata:
   depends_on: [TASK-M2-003, TASK-M2-007]
   base_commit: <pin-at-approval>
   builder_harness: opencode
-  status: DRAFT
+  status: READY
 
 ---
 

@@ -1,0 +1,50 @@
+{
+  "$schema": "./docs/schemas/ste.config.schema.json",
+  "version": 1,
+  "profile": "mvp",
+  "steered": false,
+  "preset": "unset",
+  "language": {
+    "canonical": "en",
+    "operator": "auto"
+  },
+  "budget": {
+    "alwaysLoadedMaxTokens": 2000,
+    "agentsMaxLines": 100,
+    "adapterMaxLines": 20,
+    "stateMaxLines": 60,
+    "handoffMaxLines": 80,
+    "taskPacketMaxLines": 40
+  },
+  "gates": {
+    "evidenceRequired": true,
+    "tbdVerifyBlockedInProduction": true,
+    "secretScanRequired": true,
+    "ciRequiredInProduction": true
+  },
+  "commands": {
+    "test": null,
+    "lint": null,
+    "typecheck": null
+  },
+  "upgrade": {
+    "sourceRef": "upstream/main",
+    "operatorOwned": [
+      "ste.config.json",
+      "VERIFY.md",
+      "opencode.json",
+      ".claude/*",
+      ".agents/*",
+      "docs/project/agent-state.md",
+      "docs/project/requirements.md",
+      "docs/project/architecture.md",
+      "docs/project/invariant-cheatsheet.md",
+      "docs/project/code-ownership.md",
+      "docs/project/decision-log.md",
+      "docs/project/risk-register.md",
+      "docs/project/threat-model.md",
+      "docs/adr/*",
+      ".handoff/*"
+    ]
+  }
+}

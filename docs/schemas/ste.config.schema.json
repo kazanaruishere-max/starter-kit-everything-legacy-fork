@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/ste.config.schema.json",
+  "title": "STE project configuration",
+  "description": "Declared SSOT for profile, preset, language, budgets, gates, commands, and upgrade policy. Runtime state stays in docs/project/agent-state.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "profile", "steered", "preset", "language", "budget", "gates", "upgrade"],
+  "properties": {
+    "version": { "const": 1 },
+    "profile": { "enum": ["mvp", "production"] },
+    "steered": { "type": "boolean" },
+    "preset": { "type": "string", "minLength": 1 },
+    "language": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonical", "operator"],
+      "properties": {
+        "canonical": { "const": "en" },
+        "operator": { "type": "string", "description": "BCP-47 tag or 'auto' (mirror operator)." }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alwaysLoadedMaxTokens", "agentsMaxLines", "adapterMaxLines", "stateMaxLines", "handoffMaxLines", "taskPacketMaxLines"],
+      "properties": {
+        "alwaysLoadedMaxTokens": { "type": "integer", "minimum": 500, "maximum": 10000 },
+        "agentsMaxLines": { "type": "integer", "minimum": 20 },
+        "adapterMaxLines": { "type": "integer", "minimum": 5 },
+        "stateMaxLines": { "type": "integer", "minimum": 20 },
+        "handoffMaxLines": { "type": "integer", "minimum": 20 },
+        "taskPacketMaxLines": { "type": "integer", "minimum": 10 }
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidenceRequired": { "type": "boolean" },
+        "tbdVerifyBlockedInProduction": { "type": "boolean" },
+        "secretScanRequired": { "type": "boolean" },
+        "ciRequiredInProduction": { "type": "boolean" }
+      }
+    },
+    "commands": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "test": { "type": ["string", "null"] },
+        "lint": { "type": ["string", "null"] },
+        "typecheck": { "type": ["string", "null"] }
+      }
+    },
+    "upgrade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceRef", "operatorOwned"],
+      "properties": {
+        "sourceRef": { "type": "string" },
+        "operatorOwned": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+      }
+    }
+  }
+}

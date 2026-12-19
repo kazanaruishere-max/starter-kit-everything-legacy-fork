@@ -36,6 +36,8 @@ No slash commands in your harness? Open the matching file and follow its procedu
 | Command | Procedure file | Injected skills / roles |
 | :--- | :--- | :--- |
 | `/steer` | `.opencode/commands/steer.md` | `steer`, `invariants` |
+| `/mvp` | `.opencode/commands/mvp.md` | `mvp`, `task-protocol`, `invariants` |
+| `/promote` | `.opencode/commands/promote.md` | `promote`, `milestone-gate`, `invariants` |
 | `/status` | `.opencode/commands/status.md` | `invariants`, `milestone-gate` |
 | `/plan` | `.opencode/commands/plan.md` | `invariants` + `architect` |
 | `/task` | `.opencode/commands/task.md` | `task-protocol` |

@@ -21,6 +21,8 @@ permission:
     "verify": allow
     "handoff": allow
     "steer": allow
+    "mvp": allow
+    "promote": allow
     "understand": allow
 ---
 

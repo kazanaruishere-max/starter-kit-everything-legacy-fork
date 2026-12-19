@@ -12,7 +12,7 @@ metadata:
   depends_on: []
   base_commit: <pin-at-approval: git rev-parse HEAD on main>
   builder_harness: opencode
-  status: DRAFT
+  status: READY
 
 ---
 

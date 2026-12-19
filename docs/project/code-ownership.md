@@ -56,6 +56,10 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `.handoff/tasks/TASK-000-EXAMPLE.md` | Example scope-locked task packet | `lead` | C |
 | `.handoff/tasks/TASK-INDEX.md` | Task index | `lead` | B |
 | `scripts/ste-check.ps1` | Read-only template integrity validator | `verifier` | A |
+| `scripts/ste.mjs` | Node tooling core (check/init), zero deps (T2) | `verifier` | A |
+| `package.json` | STE tooling manifest (private, zero deps) | `verifier` | B |
+| `.gitattributes` | Line-ending policy (auto; sh/mjs lf) | `lead` | B |
+| `.handoff/evidence/TASK-M2-002.md` | T2 verification evidence record | `verifier` | C |
 | `.handoff/research/AUDIT-2026-12-19.md` | Phase-0 gap audit (5 pillars, cited) | `lead` | B |
 | `.handoff/plans/PLAN-002-ste-hardening.md` | Hardening plan (T1–T8 order) | `lead` | B |
 | `.handoff/tasks/TASK-M2-002..008-*.md` | Hardening task packets T2–T8 (DRAFT) | `lead` | B |

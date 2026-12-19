@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-# STE project initializer (PowerShell). Copies this template into <Target> and validates it.
+# Thin wrapper — all logic lives in scripts/ste.mjs (Node core, zero deps).
 # Usage: pwsh -File scripts/ste-init.ps1 <target-dir> [-Force]
 [CmdletBinding()]
 param(
@@ -8,35 +8,18 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$srcRoot = (Split-Path -Parent $PSScriptRoot)
-$destRoot = if ([System.IO.Path]::IsPathRooted($Target)) { $Target } else { Join-Path (Get-Location).Path $Target }
-
-if (Test-Path -LiteralPath $destRoot) {
-  $existing = @(Get-ChildItem -LiteralPath $destRoot -Force -ErrorAction SilentlyContinue)
-  if ($existing.Count -gt 0 -and -not $Force) {
-    Write-Error "Target '$destRoot' is not empty. Re-run with -Force to overwrite template files."
-    exit 1
-  }
+$core = Join-Path $PSScriptRoot 'ste.mjs'
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+  Write-Output "STE init needs Node.js >= 18 (https://nodejs.org/). Install Node, then re-run."
+  Write-Output "STE projects do not depend on Node at runtime; this is tooling only."
+  exit 2
 }
-New-Item -ItemType Directory -Path $destRoot -Force | Out-Null
-
-# Copy template files (exclude VCS metadata and local caches).
-$skipDirs = @('.git', '.worktrees')
-Get-ChildItem -LiteralPath $srcRoot -Force | Where-Object { $_.Name -notin $skipDirs } | ForEach-Object {
-  Copy-Item -LiteralPath $_.FullName -Destination $destRoot -Recurse -Force
+$ver = (& node --version) -replace '^v', ''
+if ([int]($ver.Split('.')[0]) -lt 18) {
+  Write-Output "STE init needs Node.js >= 18 (found v$ver). Install Node, then re-run."
+  exit 2
 }
-
-Write-Output "Initialized STE project at: $destRoot"
-Write-Output ""
-Write-Output "Next steps:"
-Write-Output "  1. Open the project in your agent CLI (OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic)."
-Write-Output "  2. OpenCode/omp: run /steer. Others: say 'Follow .opencode/skills/steer/SKILL.md'."
-Write-Output "  3. Answer intake, then /plan -> /task -> build -> /verify."
-
-# Validate the initialized copy.
-$check = Join-Path $destRoot 'scripts\ste-check.ps1'
-if (Test-Path -LiteralPath $check) {
-  & pwsh -NoProfile -File $check
-  if ($LASTEXITCODE -ne 0) { Write-Error "ste-check failed in initialized project (exit $LASTEXITCODE)."; exit 1 }
-}
-exit 0
+$argsList = @('init', $Target)
+if ($Force) { $argsList += '--force' }
+& node $core @argsList
+exit $LASTEXITCODE

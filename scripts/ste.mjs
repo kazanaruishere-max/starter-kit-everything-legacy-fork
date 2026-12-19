@@ -1,0 +1,329 @@
+#!/usr/bin/env node
+// STE tooling core (Node >=18, ESM, zero runtime dependencies).
+// Subcommands: check [root] | init <target> [--force]
+// Node is STE tooling only — never a dependency of user projects.
+
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+
+const MIN_NODE = 18;
+
+function failFriendly(msg) {
+  console.error(msg);
+  console.error("STE tooling requires Node.js >= 18 (https://nodejs.org/).");
+  console.error("Install Node, then re-run. STE projects do not depend on Node at runtime.");
+}
+
+function nodeOk() {
+  const major = Number(process.versions.node.split(".")[0]);
+  return major >= MIN_NODE;
+}
+
+class Errors {
+  constructor() { this.list = []; this.count = 0; }
+  add(msg) { this.list.push(msg); }
+  bump(n = 1) { this.count += n; }
+}
+
+function toPosix(p) { return p.split(sep).join("/"); }
+
+function readText(root, rel) {
+  const p = join(root, rel);
+  if (!existsSync(p) || !statSync(p).isFile()) return null;
+  return readFileSync(p, "utf8");
+}
+
+function frontmatter(text) {
+  if (text == null) return null;
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  return m ? m[1] : null;
+}
+
+function walkMd(root, dirs) {
+  const out = [];
+  for (const d of dirs) {
+    const base = join(root, d);
+    if (!existsSync(base)) continue;
+    const stack = [base];
+    while (stack.length) {
+      const cur = stack.pop();
+      for (const e of readdirSync(cur, { withFileTypes: true })) {
+        const full = join(cur, e.name);
+        if (e.isDirectory()) stack.push(full);
+        else if (e.isFile() && e.name.endsWith(".md")) out.push(full);
+      }
+    }
+  }
+  return out;
+}
+
+// ---- check ---------------------------------------------------------------
+
+const REQUIRED = [
+  "AGENTS.md", "CLAUDE.md", "README.md", "VERIFY.md", "opencode.json", ".agents/skills.json",
+  ".opencode/agents/lead.md", ".opencode/agents/architect.md", ".opencode/agents/research.md",
+  ".opencode/agents/security.md", ".opencode/agents/verifier.md", ".opencode/agents/builder.md",
+  ".opencode/commands/steer.md", ".opencode/commands/status.md", ".opencode/commands/plan.md",
+  ".opencode/commands/task.md", ".opencode/commands/research.md", ".opencode/commands/verify.md",
+  ".opencode/commands/handoff.md", ".opencode/commands/refactor.md",
+  ".opencode/skills/steer/SKILL.md", ".opencode/skills/task-protocol/SKILL.md",
+  ".opencode/skills/invariants/SKILL.md", ".opencode/skills/milestone-gate/SKILL.md",
+  ".opencode/skills/verify/SKILL.md", ".opencode/skills/handoff/SKILL.md",
+  "docs/project/agent-state.md", "docs/project/agent-contract.md", "docs/project/AUTONOMOUS_BUILDER.md",
+  "docs/project/invariant-cheatsheet.md", "docs/project/clean-code-rules.md", "docs/project/architecture.md",
+  "docs/project/requirements.md", "docs/project/code-ownership.md", "docs/project/REPO_BOUNDARY.md",
+  "docs/project/RESEARCH_SOURCES.md", "docs/project/task-packet-template.md",
+  "docs/project/decision-log.md", "docs/project/risk-register.md",
+  "docs/adr/ADR-000-template.md", "docs/adr/ADR-001-ste-meta-architecture.md",
+  "docs/presets/README.md", "docs/presets/generic.md", "docs/presets/fullstack-web.md",
+  "docs/presets/frontend-web.md", "docs/presets/backend-api.md", "docs/presets/mobile.md",
+  "docs/presets/desktop.md", "docs/presets/data-ml-ai.md", "docs/presets/cli-library.md",
+  "docs/presets/automation-devops.md", "docs/presets/game-interactive.md",
+  "docs/presets/systems-embedded.md", "docs/presets/custom.md",
+  "docs/harnesses.md", "docs/i18n/README.md", "docs/i18n/id/README.md",
+  "LICENSE", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
+  "scripts/ste-init.ps1", "scripts/ste-init.sh",
+  "examples/steer-transcript.md", "examples/cli-todo/README.md",
+  "examples/cli-todo/pyproject.toml", "examples/cli-todo/STEERED-SNAPSHOT.md",
+  "examples/cli-todo/src/todo_app/core.py", "examples/cli-todo/src/todo_app/store.py",
+  "examples/cli-todo/src/todo_app/cli.py", "examples/cli-todo/tests/test_todo.py",
+  ".github/workflows/ste-check.yml",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".handoff/latest.md", ".handoff/plans/PLAN-REGISTER.md", ".handoff/tasks/TASK-INDEX.md",
+  ".handoff/tasks/TASK-000-EXAMPLE.md", ".handoff/research/BRIEF-TEMPLATE.md",
+  ".handoff/steering/STEER-TEMPLATE.md", "scripts/ste-check.ps1",
+];
+
+function testRequired(root, errs) {
+  for (const rel of REQUIRED) {
+    if (!existsSync(join(root, rel))) errs.add(`Missing required file: ${rel}`);
+  }
+  errs.bump(REQUIRED.length);
+}
+
+function parseJson(text, rel, errs) {
+  try { return JSON.parse(text); }
+  catch (e) { errs.add(`Invalid JSON in ${rel}: ${e.message}`); return null; }
+}
+
+function testJson(root, errs) {
+  const parsed = {};
+  for (const rel of ["opencode.json", ".agents/skills.json"]) {
+    const text = readText(root, rel);
+    if (text == null) continue;
+    parsed[rel] = parseJson(text, rel, errs);
+    errs.bump();
+  }
+  const cfg = parsed["opencode.json"];
+  if (cfg) {
+    const agentRel = `.opencode/agents/${cfg.default_agent}.md`;
+    if (!existsSync(join(root, agentRel))) {
+      errs.add(`opencode.json default_agent '${cfg.default_agent}' has no ${agentRel}`);
+    }
+    for (const [name, cmd] of Object.entries(cfg.command ?? {})) {
+      const tpl = String(cmd.template ?? "");
+      for (const m of tpl.matchAll(/\{file:([^}]+)\}/g)) {
+        if (!existsSync(join(root, m[1]))) errs.add(`opencode.json command '${name}' references missing template file: ${m[1]}`);
+      }
+      if (cmd.agent && !existsSync(join(root, `.opencode/agents/${cmd.agent}.md`))) {
+        errs.add(`opencode.json command '${name}' references missing agent: ${cmd.agent}`);
+      }
+    }
+    errs.bump();
+  }
+  const manifest = parsed[".agents/skills.json"];
+  if (manifest) {
+    for (const entry of manifest.entries ?? []) {
+      if (!entry.path) { errs.add(".agents/skills.json entry missing path"); continue; }
+      if (!existsSync(join(root, entry.path))) errs.add(`.agents/skills.json entry path missing: ${entry.path}`);
+    }
+    errs.bump();
+  }
+}
+
+function mdFiles(root) {
+  const out = [];
+  for (const n of ["AGENTS.md", "CLAUDE.md", "README.md", "VERIFY.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"]) {
+    const p = join(root, n);
+    if (existsSync(p)) out.push(p);
+  }
+  return out.concat(walkMd(root, ["docs", ".opencode", ".github", "examples"]));
+}
+
+function testFrontmatter(root, errs) {
+  for (const mode of ["skills", "agents"]) {
+    const base = join(root, ".opencode", mode);
+    if (!existsSync(base)) continue;
+    for (const f of walkMd(root, [`.opencode/${mode}`])) {
+      if (mode === "skills" && !f.endsWith("SKILL.md")) continue;
+      const rel = toPosix(relative(root, f));
+      const fm = frontmatter(readFileSync(f, "utf8"));
+      if (fm == null) { errs.add(`Missing YAML frontmatter: ${rel}`); continue; }
+      if (!/^description:\s*\S/m.test(fm)) errs.add(`Frontmatter missing description: ${rel}`);
+      if (mode === "skills") {
+        const declared = (fm.match(/^name:\s*(\S+)/m) ?? [])[1];
+        if (!declared) errs.add(`Skill frontmatter missing name: ${rel}`);
+        else if (declared !== f.split(sep).at(-2)) {
+          errs.add(`Skill name '${declared}' does not match folder '${f.split(sep).at(-2)}': ${rel}`);
+        }
+      } else if (!/^mode:\s*\S/m.test(fm)) {
+        errs.add(`Agent frontmatter missing mode: ${rel}`);
+      }
+      errs.bump();
+    }
+  }
+  const commandsDir = join(root, ".opencode/commands");
+  if (existsSync(commandsDir)) {
+    for (const name of readdirSync(commandsDir).filter((n) => n.endsWith(".md"))) {
+      if (!readFileSync(join(commandsDir, name), "utf8").trim()) {
+        errs.add(`Empty command file: .opencode/commands/${name}`);
+      }
+      errs.bump();
+    }
+  }
+}
+
+const PATH_RE = /(?<![\w/\\.-])((?:docs|\.opencode|\.handoff|\.agents|\.github|examples|scripts)\/[A-Za-z0-9_./-]+\.(?:md|json|ps1|ya?ml|toml|sh))/g;
+
+function isExampleSnapshot(rel, ref) {
+  return rel.startsWith("examples/") &&
+    (/^docs\/adr\/ADR-[^/]*-stack-[^/]*\.md$/.test(ref) || /^\.handoff\/steering\/STEER-[^/]*\.md$/.test(ref));
+}
+
+function testInternalPaths(root, errs) {
+  for (const f of mdFiles(root)) {
+    const rel = toPosix(relative(root, f));
+    const text = readFileSync(f, "utf8");
+    if (!text) continue;
+    for (const m of text.matchAll(PATH_RE)) {
+      const ref = m[1].replace(/\.$/, "");
+      if (ref.includes("..") || ref.includes("<")) continue;
+      if (!existsSync(join(root, ref)) && !isExampleSnapshot(rel, ref)) {
+        errs.add(`Broken path reference '${ref}' in ${rel}`);
+      }
+      errs.bump();
+    }
+  }
+}
+
+function testI18n(root, errs) {
+  const base = join(root, "docs/i18n");
+  if (!existsSync(base)) return;
+  for (const locale of readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+    for (const f of walkMd(root, [`docs/i18n/${locale.name}`])) {
+      const rel = toPosix(relative(root, f));
+      const fm = frontmatter(readFileSync(f, "utf8"));
+      if (fm == null) { errs.add(`Derived translation missing frontmatter: ${rel}`); continue; }
+      for (const field of ["derived_from", "lang", "synced_rev"]) {
+        if (!new RegExp(`^${field}:\\s*\\S`, "m").test(fm)) errs.add(`i18n header missing '${field}': ${rel}`);
+      }
+      const source = (fm.match(/^derived_from:\s*(\S+)/m) ?? [])[1];
+      if (source && !existsSync(join(root, source))) errs.add(`i18n derived_from missing: '${source}' in ${rel}`);
+      errs.bump();
+    }
+  }
+}
+
+function testSteeredState(root, errs) {
+  const text = readText(root, "docs/project/agent-state.md");
+  if (text == null) return;
+  const fm = frontmatter(text);
+  if (fm == null) { errs.add("agent-state.md missing frontmatter"); return; }
+  const sm = fm.match(/^steered:\s*(true|false)\s*$/m);
+  if (!sm) { errs.add("agent-state.md missing boolean steered field"); return; }
+  const steered = sm[1] === "true";
+  const preset = (fm.match(/^preset:\s*"?([^"\r\n]+)"?/m) ?? [])[1]?.trim() ?? "";
+  let markers = 0;
+  const hits = [];
+  for (const rel of ["VERIFY.md", "docs/project/invariant-cheatsheet.md"]) {
+    const t = readText(root, rel);
+    if (t == null) continue;
+    const c = (t.match(/TBD-PRESET/g) ?? []).length;
+    if (c > 0) { hits.push(`${rel} (${c})`); markers += c; }
+  }
+  if (steered) {
+    if (markers > 0) errs.add(`steered: true but TBD-PRESET markers remain in: ${hits.join(", ")}`);
+    if (!preset || preset === "unset") errs.add("steered: true requires a preset in agent-state.md");
+    else if (!existsSync(join(root, `docs/presets/${preset}.md`))) errs.add(`steered: true but preset '${preset}' has no docs/presets/${preset}.md`);
+    const adrDir = join(root, "docs/adr");
+    const stackAdrs = existsSync(adrDir) ? readdirSync(adrDir).filter((n) => /^ADR-.*-stack-.*\.md$/.test(n)) : [];
+    if (stackAdrs.length === 0) errs.add("steered: true requires a stack ADR: docs/adr/ADR-<NNN>-stack-<slug>.md");
+  }
+  console.log(`state: steered=${steered} preset=${preset} tbd-preset-markers=${markers}`);
+  errs.bump();
+}
+
+function runCheck(root) {
+  const errs = new Errors();
+  testRequired(root, errs);
+  testJson(root, errs);
+  testFrontmatter(root, errs);
+  testInternalPaths(root, errs);
+  testI18n(root, errs);
+  testSteeredState(root, errs);
+  if (errs.list.length > 0) {
+    for (const e of errs.list) console.log(`ERROR: ${e}`);
+    console.log(`STE check FAILED: ${errs.list.length} error(s)`);
+    return 1;
+  }
+  console.log(`STE check OK: ${errs.count} checks passed`);
+  return 0;
+}
+
+// ---- init ----------------------------------------------------------------
+
+const SKIP_TOP = new Set([".git", ".worktrees"]);
+
+function runInit(srcRoot, target, force) {
+  const dest = resolve(target);
+  if (existsSync(dest) && readdirSync(dest).length > 0 && !force) {
+    console.error(`Target '${dest}' is not empty. Re-run with --force to overwrite template files.`);
+    return 1;
+  }
+  mkdirSync(dest, { recursive: true });
+  for (const name of readdirSync(srcRoot)) {
+    if (SKIP_TOP.has(name)) continue;
+    cpSync(join(srcRoot, name), join(dest, name), { recursive: true, force: true });
+  }
+  console.log(`Initialized STE project at: ${dest}`);
+  console.log("");
+  console.log("Next steps:");
+  console.log("  1. Open the project in your agent CLI (OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic).");
+  console.log("  2. OpenCode/omp: run /steer. Others: say 'Follow .opencode/skills/steer/SKILL.md'.");
+  console.log("  3. Answer intake, then /plan -> /task -> build -> /verify.");
+  const check = join(dest, "scripts/ste.mjs");
+  if (existsSync(check)) {
+    const r = spawnSync(process.execPath, [check, "check", dest], { stdio: "inherit" });
+    if (r.status !== 0) { console.error(`ste-check failed in initialized project (exit ${r.status}).`); return 1; }
+  }
+  return 0;
+}
+
+// ---- main ----------------------------------------------------------------
+
+function main(argv) {
+  const [cmd, ...rest] = argv;
+  if (!nodeOk()) {
+    failFriendly(`STE tooling needs Node.js >= ${MIN_NODE}; found v${process.versions.node}.`);
+    return 2;
+  }
+  const scriptDir = dirname(fileURLToPath(import.meta.url));
+  const repoRoot = resolve(scriptDir, "..");
+  if (cmd === "check") {
+    const root = rest[0] ? resolve(rest[0]) : repoRoot;
+    return runCheck(root);
+  }
+  if (cmd === "init") {
+    const target = rest.find((a) => !a.startsWith("-"));
+    if (!target) { console.error("Usage: ste.mjs init <target-dir> [--force]"); return 2; }
+    return runInit(repoRoot, target, rest.includes("--force"));
+  }
+  console.error("Usage: ste.mjs check [root] | ste.mjs init <target-dir> [--force]");
+  return 2;
+}
+
+process.exit(main(process.argv.slice(2)));

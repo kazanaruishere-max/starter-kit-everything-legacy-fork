@@ -1,0 +1,14 @@
+{
+  "name": "ste-tooling",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency Node core for STE template tooling (validator, init). Not a user-project dependency.",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "check": "node scripts/ste.mjs check",
+    "init": "node scripts/ste.mjs init"
+  }
+}

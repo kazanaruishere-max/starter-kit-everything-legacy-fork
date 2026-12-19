@@ -49,7 +49,7 @@ Node.js ≥ 18 is required for STE tooling only (never for your project at runti
 | :--- | :--- | :--- |
 | **Security** | Threat model, DATA-never-instructions rule, hardened ignore, secret scan (gitleaks CI, regex pre-commit), SHA-pinned least-privilege CI, Dependabot | CI + `ste.mjs` |
 | **Token efficiency** | `.handoff/STATE.md` as the only mandatory read; ≤2,000-token always-loaded budget; progressive disclosure | `ste.mjs check` |
-| **MVP & production** | `ste.config.json` profiles, `/steer --quick`, `/mvp`, `/promote`, `ste upgrade`, one profile gate table | `ste.mjs check` |
+| **MVP & production** | `ste.config.json` profiles, `/steer --quick`, `/mvp`, `/promote`, `ste upgrade`, profile gate table, stack-selection matrix + opt-in blueprints (no pre-installed stack) | `ste.mjs check` + `/promote` |
 | **Cross-OS** | One Node core, thin wrappers, `.gitattributes`, committed hooks; CI matrix ubuntu/macos/windows | CI matrix |
 | **Anti-hallucination** | Grounding rules, manifest-detected commands, evidence per task, claims→evidence table, fresh-context verifier | `ste.mjs check` |
 

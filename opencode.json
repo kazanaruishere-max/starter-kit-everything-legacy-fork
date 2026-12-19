@@ -3,8 +3,7 @@
   "default_agent": "lead",
   "instructions": [
     "AGENTS.md",
-    "docs/project/agent-state.md",
-    "docs/project/invariant-cheatsheet.md"
+    ".handoff/STATE.md"
   ],
   "permission": {
     "edit": "ask",

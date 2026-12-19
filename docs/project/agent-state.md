@@ -48,13 +48,12 @@ Living state file for agentic orchestration. `active_task: null` means the repos
 - `.handoff/steering/` -> steering history (what the operator asked for and what changed)
 
 ## 4. Boot Sequence
-1. Read `AGENTS.md` and this file.
+1. Read `AGENTS.md` and `.handoff/STATE.md` (the only mandatory start read).
 2. If `steered: false` and the operator wants project work, follow the `steer` skill first.
-3. If `active_task` is not `null`, read `task_packet`.
-4. Read `docs/project/invariant-cheatsheet.md`.
-5. Do NOT read the entire repo; use the Read Map above.
-6. If `active_task` is not `null`, verify `git merge-base --is-ancestor <base_commit> HEAD`; if it fails, report `BLOCKED`.
-7. Touch ONLY `allowed_paths`; run acceptance commands; output standard envelope; stop after PR/report-back.
+3. If `active_task` is not `null`, read `task_packet`, then load `docs/project/invariant-cheatsheet.md` (invariants-before-builder).
+4. Do NOT read the entire repo; use the Read Map above.
+5. If `active_task` is not `null`, verify `git merge-base --is-ancestor <base_commit> HEAD`; if it fails, report `BLOCKED`.
+6. Touch ONLY `allowed_paths`; run acceptance commands; output standard envelope; stop after PR/report-back.
 
 ## 5. Guardrails
 - Never commit secrets, tokens, or `.env` files.

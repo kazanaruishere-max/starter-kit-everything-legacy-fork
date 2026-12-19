@@ -93,7 +93,7 @@ const REQUIRED = [
   ".github/PULL_REQUEST_TEMPLATE.md",
   ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml",
   ".github/ISSUE_TEMPLATE/config.yml",
-  ".handoff/latest.md", ".handoff/plans/PLAN-REGISTER.md", ".handoff/tasks/TASK-INDEX.md",
+  ".handoff/STATE.md", ".handoff/latest.md", ".handoff/plans/PLAN-REGISTER.md", ".handoff/tasks/TASK-INDEX.md",
   ".handoff/tasks/TASK-000-EXAMPLE.md", ".handoff/research/BRIEF-TEMPLATE.md",
   ".handoff/steering/STEER-TEMPLATE.md", "scripts/ste-check.ps1",
 ];
@@ -257,6 +257,69 @@ function testSteeredState(root, errs) {
   errs.bump();
 }
 
+// ---- budget & mandate (T3) ------------------------------------------------
+
+const ALWAYS_LOADED = ["AGENTS.md", "CLAUDE.md", ".handoff/STATE.md"];
+const TOKEN_BUDGET = 2000;
+
+function testBudget(root, errs) {
+  const files = new Map();
+  const addFile = (rel) => {
+    if (files.has(rel)) return;
+    const t = readText(root, rel);
+    if (t == null) { errs.add(`Always-loaded file missing: ${rel}`); return; }
+    files.set(rel, t);
+  };
+  for (const rel of ALWAYS_LOADED) addFile(rel);
+  const cfgText = readText(root, "opencode.json");
+  if (cfgText) {
+    try { for (const p of JSON.parse(cfgText).instructions ?? []) addFile(p); } catch { /* reported by testJson */ }
+  }
+  let total = 0;
+  for (const [rel, t] of files) {
+    const tok = Math.round(t.length / 4);
+    const lines = t.trimEnd().split(/\r?\n/).length;
+    total += tok;
+    console.log(`budget: ${rel} ${lines} lines, ~${tok} tokens`);
+    const limit = rel === "AGENTS.md" ? 100 : rel === "CLAUDE.md" ? 20 : rel === ".handoff/STATE.md" ? 60 : null;
+    if (limit && lines > limit) errs.add(`${rel} exceeds ${limit} lines (${lines})`);
+    errs.bump();
+  }
+  console.log(`budget: total ~${total} / ${TOKEN_BUDGET} tokens`);
+  if (total > TOKEN_BUDGET) errs.add(`Always-loaded context exceeds budget: ~${total} > ${TOKEN_BUDGET} tokens`);
+  errs.bump();
+}
+
+function testInvariantsMandate(root, errs) {
+  const t = readText(root, ".opencode/skills/task-protocol/SKILL.md");
+  if (t == null) return;
+  if (!t.includes("INVARIANTS-BEFORE-BUILDER") || !t.includes("invariant-cheatsheet.md")) {
+    errs.add("task-protocol missing INVARIANTS-BEFORE-BUILDER mandate (must reference invariant-cheatsheet.md)");
+  }
+  errs.bump();
+}
+
+function testLineBudgets(root, errs) {
+  for (const [rel, max] of [[".handoff/latest.md", 80], [".handoff/STATE.md", 60]]) {
+    const t = readText(root, rel);
+    if (t == null) continue;
+    const lines = t.trimEnd().split(/\r?\n/).length;
+    if (lines > max) errs.add(`${rel} exceeds ${max} lines (${lines}); compact per handoff skill`);
+    errs.bump();
+  }
+}
+
+function testTemplateFence(root, errs) {
+  const t = readText(root, "docs/project/task-packet-template.md");
+  if (t == null) return;
+  const fences = [];
+  t.split(/\r?\n/).forEach((l, i) => { if (l.startsWith("```")) fences.push(i); });
+  if (fences.length < 2) { errs.add("task-packet-template.md missing fenced template block"); return; }
+  const body = fences[1] - fences[0] - 1;
+  if (body > 40) errs.add(`task-packet-template.md fence body exceeds 40 lines (${body})`);
+  errs.bump();
+}
+
 function runCheck(root) {
   const errs = new Errors();
   testRequired(root, errs);
@@ -265,6 +328,10 @@ function runCheck(root) {
   testInternalPaths(root, errs);
   testI18n(root, errs);
   testSteeredState(root, errs);
+  testBudget(root, errs);
+  testInvariantsMandate(root, errs);
+  testLineBudgets(root, errs);
+  testTemplateFence(root, errs);
   if (errs.list.length > 0) {
     for (const e of errs.list) console.log(`ERROR: ${e}`);
     console.log(`STE check FAILED: ${errs.list.length} error(s)`);

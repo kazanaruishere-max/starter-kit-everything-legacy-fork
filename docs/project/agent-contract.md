@@ -35,6 +35,12 @@ This document defines mandatory hard constraints for all AI agents and subagents
 4. Re-steer supersedes, never erases: accepted ADRs are immutable; a new ADR supersedes them.
 5. A task packet is only authorizable when `steered: true`.
 
+### 1.3 Context Budget
+1. At session start read ONLY `.handoff/STATE.md` (plus `AGENTS.md`, always loaded as the entrypoint).
+2. `STATE.md` <= 60 lines; `AGENTS.md` <= 100 lines; adapter files (`CLAUDE.md`, `GEMINI.md`) <= 20 lines and pointer-only.
+3. Always-loaded total (AGENTS + adapter + STATE + harness instruction payload) <= 2,000 tokens (`chars/4`), enforced by `scripts/ste.mjs check` with per-file measurements.
+4. Load skills and detailed docs on demand (progressive disclosure); never duplicate a rule across files.
+
 ---
 
 ## 2. Evidence Rule & No-Guessing

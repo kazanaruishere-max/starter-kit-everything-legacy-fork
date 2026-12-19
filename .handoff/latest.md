@@ -17,4 +17,5 @@
 | T7 enforcement | `.handoff/evidence/TASK-M2-007.md` |
 
 ## Next Action
-- Approve T4 (security) after T7 review; merge order is #2 -> #3 -> #4 -> T7 PR.
+- Merge PR #10 (release stack into main), then create tag `v1.0.0` + GitHub Release from `docs/releases/v1.0.0.md` (human step).
+- Merge PR #11 afterwards (blueprints/matrix); next candidates: `security-scan` in Node core, npm publish prep.

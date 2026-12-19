@@ -1,28 +1,29 @@
 # STE State
 
-> The only mandatory read at session start. Keep <= 60 lines. Rotate older entries into `.handoff/archive/` with a <= 10-line `SUMMARY.md`; `ste-check` enforces `latest.md <= 80` lines.
+> The only mandatory read at session start. Keep <= 60 lines. Rotate older entries into `.handoff/archive/` with a <= 10-line `SUMMARY.md`.
 
 - Updated: 2026-12-19
 - Project: Starter Kit Everything (STE)
-- Phase: M2 hardening
+- Phase: M3 release + production blueprints
 - Mode: template (`steered: false`) / `active_task: null`
 - Active task: none
 - Task packet: none
 
 ## Done
-- STE v1 merged (`dd16054`): steering layer, presets, harness matrix, i18n, validator, example, CI.
-- T1: audit + ADR-002..005 + PLAN-002 + task packets T2-T8 (PR #2).
-- T2: Node zero-dep tooling core + thin wrappers (PR #3).
+- STE v1 + hardening stack T1-T8 pushed and reviewed on `feat/m2-matrix-release` (tip `e80d233`); 3-OS CI green (run 50483332136).
+- v1.0.0 release notes ready: `docs/releases/v1.0.0.md`.
+- Stack selection matrix + opt-in production blueprints (ADR-006) on `feat/ste-blueprints`.
 
 ## In Progress
-- T3: token budget + STATE.md (PR stacked on T2; awaiting human merge).
+- PR #10 `release(m2): hardening stack + v1.0.0 into main` - awaiting human merge.
+- PR #11 `docs(prod): stack selection matrix + blueprints` - stacked on #10.
 
 ## Next
-- T7 anti-hallucination -> T4 security -> T5 harness permissions -> T6 profiles -> T8 CI matrix + v1.0.0.
-- After T8: `/steer` a real project.
+- Merge #10, then tag `v1.0.0` + GitHub Release (human).
+- Then merge #11; next candidates: `security-scan` in Node core, npm publish prep.
 
 ## Blockers
-- PRs #2, #3 and T3 are stacked and await human merge (agents never merge).
+- Release tag waits for #10 (agents never merge).
 
 ## Open Questions
 - none

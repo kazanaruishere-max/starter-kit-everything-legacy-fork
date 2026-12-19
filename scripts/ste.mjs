@@ -29,6 +29,8 @@ class Errors {
 
 function toPosix(p) { return p.split(sep).join("/"); }
 
+const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".worktrees", "dist", "build"]);
+
 function readText(root, rel) {
   const p = join(root, rel);
   if (!existsSync(p) || !statSync(p).isFile()) return null;
@@ -51,7 +53,7 @@ function walkMd(root, dirs) {
       const cur = stack.pop();
       for (const e of readdirSync(cur, { withFileTypes: true })) {
         const full = join(cur, e.name);
-        if (e.isDirectory()) stack.push(full);
+        if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) stack.push(full); }
         else if (e.isFile() && e.name.endsWith(".md")) out.push(full);
       }
     }
@@ -95,6 +97,7 @@ const REQUIRED = [
   ".github/ISSUE_TEMPLATE/config.yml",
   ".handoff/STATE.md", ".handoff/latest.md", ".handoff/plans/PLAN-REGISTER.md", ".handoff/tasks/TASK-INDEX.md",
   "docs/project/threat-model.md", ".github/dependabot.yml", "hooks/pre-commit",
+  ".claude/settings.json",
   ".handoff/tasks/TASK-000-EXAMPLE.md", ".handoff/research/BRIEF-TEMPLATE.md",
   ".handoff/steering/STEER-TEMPLATE.md", "scripts/ste-check.ps1",
 ];
@@ -113,7 +116,7 @@ function parseJson(text, rel, errs) {
 
 function testJson(root, errs) {
   const parsed = {};
-  for (const rel of ["opencode.json", ".agents/skills.json"]) {
+  for (const rel of ["opencode.json", ".agents/skills.json", ".claude/settings.json"]) {
     const text = readText(root, rel);
     if (text == null) continue;
     parsed[rel] = parseJson(text, rel, errs);
@@ -419,7 +422,6 @@ function runCheck(root) {
 
 // ---- secret scanning & audit (T4) ---------------------------------------
 
-const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".worktrees", "dist", "build"]);
 const SECRET_PATTERNS = [
   ["aws-access-key", /\bAKIA[0-9A-Z]{16}\b/],
   ["github-token", /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],

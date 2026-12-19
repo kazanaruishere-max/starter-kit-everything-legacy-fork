@@ -6,8 +6,26 @@
     ".handoff/STATE.md"
   ],
   "permission": {
-    "edit": "ask",
-    "bash": "ask",
+    "edit": {
+      "*": "ask",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.pem": "deny",
+      "*.key": "deny",
+      "*.p12": "deny",
+      "*.pfx": "deny"
+    },
+    "bash": {
+      "*": "ask",
+      "rm -rf *": "deny",
+      "git push --force*": "deny",
+      "git reset --hard*": "deny",
+      "curl * | *sh*": "deny",
+      "wget * | *sh*": "deny",
+      "iwr * | iex*": "deny",
+      "cat *.env*": "deny",
+      "type *.env*": "deny"
+    },
     "skill": {
       "*": "deny",
       "task-protocol": "allow",

@@ -68,6 +68,8 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `docs/project/threat-model.md` | STRIDE-lite threat model (assets, boundaries, risks) | `security` | A |
 | `hooks/pre-commit` | Secret-scan hook (gitleaks or Node regex fallback) | `security` | A |
 | `.github/dependabot.yml` | Dependency/action update config | `verifier` | B |
+| `.claude/settings.json` | Claude Code permission adapter (verified keys only) | `security` | A |
+| `.handoff/evidence/TASK-M2-005.md` | T5 verification evidence record | `verifier` | C |
 | `.handoff/research/AUDIT-2026-12-19.md` | Phase-0 gap audit (5 pillars, cited) | `lead` | B |
 | `.handoff/plans/PLAN-002-ste-hardening.md` | Hardening plan (T1–T8 order) | `lead` | B |
 | `.handoff/tasks/TASK-M2-002..008-*.md` | Hardening task packets T2–T8 (DRAFT) | `lead` | B |

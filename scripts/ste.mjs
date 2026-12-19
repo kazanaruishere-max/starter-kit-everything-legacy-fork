@@ -113,7 +113,7 @@ const REQUIRED = [
   "examples/cli-todo/pyproject.toml", "examples/cli-todo/STEERED-SNAPSHOT.md",
   "examples/cli-todo/src/todo_app/core.py", "examples/cli-todo/src/todo_app/store.py",
   "examples/cli-todo/src/todo_app/cli.py", "examples/cli-todo/tests/test_todo.py",
-  ".github/workflows/ste-check.yml",
+  ".github/workflows/ci.yml",
   ".github/PULL_REQUEST_TEMPLATE.md",
   ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml",
   ".github/ISSUE_TEMPLATE/config.yml",

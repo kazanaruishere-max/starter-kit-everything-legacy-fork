@@ -24,4 +24,4 @@ After `/steer`, this file becomes the project requirement registry: keep `REQ-AR
 | `REQ-STE-014` | Harness | Tier→permission mapping verified-only (URL+date) else UNVERIFIED | `DRAFT` | `TASK-M2-005` | `GATE-SECURITY` |
 | `REQ-STE-015` | Profiles | `ste.config.json` schema SSOT; mvp/production gates documented | `DRAFT` | `TASK-M2-006` | `GATE-ARCH` |
 | `REQ-STE-016` | Commands | `/steer --quick`, `/mvp`, `/promote`, `ste upgrade` (operator files preserved) | `DRAFT` | `TASK-M2-006` | `GATE-MVP` |
-| `REQ-STE-017` | Release | 3-OS CI green (validator + example tests); v1.0.0 notes | `DRAFT` | `TASK-M2-008` | `GATE-RELEASE` |
+| `REQ-STE-017` | Release | 3-OS CI green (validator + example tests); v1.0.0 notes | `COVERED` | `TASK-M2-008` | `GATE-RELEASE` |

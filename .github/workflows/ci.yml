@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ste-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - name: Run template integrity check (Node core)
+        run: node scripts/ste.mjs check
+      - name: Install gitleaks (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          version=8.30.1
+          arch="$(uname -m)"
+          case "$RUNNER_OS-$arch" in
+            Linux-x86_64) asset="gitleaks_${version}_linux_x64.tar.gz" ;;
+            macOS-arm64) asset="gitleaks_${version}_darwin_arm64.tar.gz" ;;
+            macOS-x86_64) asset="gitleaks_${version}_darwin_x64.tar.gz" ;;
+            *) echo "unsupported platform: $RUNNER_OS-$arch" >&2; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/gl/bin"
+          gh release download "v${version}" --repo gitleaks/gitleaks --pattern "$asset" --dir "$RUNNER_TEMP/gl"
+          tar -xzf "$RUNNER_TEMP/gl/$asset" -C "$RUNNER_TEMP/gl/bin"
+          echo "$RUNNER_TEMP/gl/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install gitleaks (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = '8.30.1'
+          $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
+          $asset = "gitleaks_${version}_windows_${arch}.zip"
+          $dir = Join-Path $env:RUNNER_TEMP 'gl'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          gh release download "v$version" --repo gitleaks/gitleaks --pattern $asset --dir $dir
+          Expand-Archive -LiteralPath (Join-Path $dir $asset) -DestinationPath $dir -Force
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Append
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Secret scan (gitleaks, full history)
+        run: gitleaks git --redact --verbose .
+
+  example-cli-todo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Example tests (cli-todo)
+        working-directory: examples/cli-todo
+        run: uv run --frozen pytest -q

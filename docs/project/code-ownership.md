@@ -45,7 +45,7 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `examples/cli-todo/**` | Runnable steered example (src, tests, pyproject, steered snapshot) | `builder` | C |
 | `scripts/ste-init.ps1` | PowerShell project initializer | `verifier` | A |
 | `scripts/ste-init.sh` | Bash project initializer | `verifier` | A |
-| `.github/workflows/ste-check.yml` | CI: template integrity check on push/PR | `verifier` | B |
+| `.github/workflows/ci.yml` | CI: 3-OS matrix (validator + secret scan + example tests) | `verifier` | B |
 | `.github/PULL_REQUEST_TEMPLATE.md` | PR template with verification checklist | `lead` | C |
 | `.github/ISSUE_TEMPLATE/*` | Bug/feature issue forms + config | `lead` | C |
 | `.handoff/plans/PLAN-REGISTER.md` | Plan register | `lead` | B |
@@ -76,6 +76,8 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `.opencode/skills/mvp/SKILL.md`, `.opencode/commands/mvp.md` | One sentence -> MVP scope + packets | `lead` | B |
 | `.opencode/skills/promote/SKILL.md`, `.opencode/commands/promote.md` | MVP -> production gap packets | `lead` | B |
 | `.handoff/evidence/TASK-M2-006.md` | T6 verification evidence record | `verifier` | C |
+| `.handoff/evidence/TASK-M2-008.md` | T8 verification evidence record | `verifier` | C |
+| `docs/releases/v1.0.0.md` | Ready-to-paste GitHub Release notes for v1.0.0 | `lead` | B |
 | `.handoff/research/AUDIT-2026-12-19.md` | Phase-0 gap audit (5 pillars, cited) | `lead` | B |
 | `.handoff/plans/PLAN-002-ste-hardening.md` | Hardening plan (T1–T8 order) | `lead` | B |
 | `.handoff/tasks/TASK-M2-002..008-*.md` | Hardening task packets T2–T8 (DRAFT) | `lead` | B |

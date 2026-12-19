@@ -320,6 +320,78 @@ function testTemplateFence(root, errs) {
   errs.bump();
 }
 
+// ---- evidence & grounding (T7) -------------------------------------------
+
+function testEvidence(root, errs) {
+  const idx = readText(root, ".handoff/tasks/TASK-INDEX.md");
+  if (idx == null) return;
+  for (const line of idx.split(/\r?\n/)) {
+    const cells = line.split("|").map((c) => c.trim().replace(/`/g, ""));
+    if (cells.length < 6 || !/^TASK-/.test(cells[1]) || !/^(DONE|CLOSED|COMPLETED)$/i.test(cells[4])) continue;
+    const id = cells[1];
+    const ev = readText(root, `.handoff/evidence/${id}.md`);
+    if (ev == null) { errs.add(`Task ${id} is done but .handoff/evidence/${id}.md is missing`); continue; }
+    const fields = [["exit", /^\s*-\s*exit:\s*-?\d+/m], ["timestamp", /^\s*-\s*timestamp:/m], ["commit", /^\s*-\s*commit:\s*[0-9a-f]{7,40}/m]];
+    for (const [label, re] of fields) {
+      if (!re.test(ev)) errs.add(`Evidence ${id} missing '${label}' field`);
+    }
+    errs.bump();
+  }
+}
+
+function testHandoffClaims(root, errs) {
+  const t = readText(root, ".handoff/latest.md");
+  if (t == null) return;
+  if (!/^\|\s*Claim\s*\|/mi.test(t)) errs.add(".handoff/latest.md missing Claims to Evidence table (handoff skill)");
+  errs.bump();
+}
+
+function testTbdVerify(root, errs) {
+  const v = readText(root, "VERIFY.md");
+  if (v == null) return;
+  const count = (v.match(/TBD-VERIFY/g) ?? []).length;
+  const cfg = readText(root, "ste.config.json");
+  let profile = "mvp";
+  if (cfg) { try { profile = JSON.parse(cfg).profile ?? "mvp"; } catch { /* reported by testJson when required */ } }
+  console.log(`verify: profile=${profile} tbd-verify-markers=${count}`);
+  if (profile === "production" && count > 0) errs.add(`production profile: ${count} TBD-VERIFY placeholder(s) in VERIFY.md`);
+  errs.bump();
+}
+
+// ---- command detection ---------------------------------------------------
+
+function runDetect(root) {
+  const found = [];
+  const add = (cmd, src) => { if (!found.some((f) => f.cmd === cmd)) found.push({ cmd, src }); };
+  const pkg = readText(root, "package.json");
+  if (pkg) {
+    try {
+      const scripts = JSON.parse(pkg).scripts ?? {};
+      for (const k of ["test", "lint", "typecheck", "build", "check"]) if (scripts[k]) add(`npm run ${k}`, `package.json#scripts.${k}`);
+    } catch { /* invalid JSON reported by check */ }
+  }
+  const py = readText(root, "pyproject.toml");
+  if (py) {
+    if (/\bpytest\b/.test(py)) add("uv run pytest -q", "pyproject.toml (pytest)");
+    if (/\bruff\b/.test(py)) add("uv run ruff check .", "pyproject.toml (ruff)");
+    if (/\bpyright\b/.test(py)) add("uv run pyright", "pyproject.toml (pyright)");
+  }
+  if (readText(root, "Cargo.toml")) {
+    add("cargo test", "Cargo.toml"); add("cargo clippy -- -D warnings", "Cargo.toml"); add("cargo fmt --check", "Cargo.toml");
+  }
+  if (readText(root, "go.mod")) { add("go test ./...", "go.mod"); add("go vet ./...", "go.mod"); }
+  const mk = readText(root, "Makefile");
+  if (mk) {
+    if (/^test:/m.test(mk)) add("make test", "Makefile#test");
+    if (/^lint:/m.test(mk)) add("make lint", "Makefile#lint");
+  }
+  for (const f of found) console.log(`DETECTED: ${f.cmd}  <- ${f.src}`);
+  if (found.length === 0) console.log("DETECTED: none (no supported manifest commands found)");
+  const v = readText(root, "VERIFY.md");
+  if (v) console.log(`TBD-VERIFY markers in VERIFY.md: ${(v.match(/TBD-VERIFY/g) ?? []).length}`);
+  return 0;
+}
+
 function runCheck(root) {
   const errs = new Errors();
   testRequired(root, errs);
@@ -332,6 +404,9 @@ function runCheck(root) {
   testInvariantsMandate(root, errs);
   testLineBudgets(root, errs);
   testTemplateFence(root, errs);
+  testEvidence(root, errs);
+  testHandoffClaims(root, errs);
+  testTbdVerify(root, errs);
   if (errs.list.length > 0) {
     for (const e of errs.list) console.log(`ERROR: ${e}`);
     console.log(`STE check FAILED: ${errs.list.length} error(s)`);
@@ -389,7 +464,10 @@ function main(argv) {
     if (!target) { console.error("Usage: ste.mjs init <target-dir> [--force]"); return 2; }
     return runInit(repoRoot, target, rest.includes("--force"));
   }
-  console.error("Usage: ste.mjs check [root] | ste.mjs init <target-dir> [--force]");
+  if (cmd === "detect") {
+    return runDetect(rest[0] ? resolve(rest[0]) : repoRoot);
+  }
+  console.error("Usage: ste.mjs check [root] | ste.mjs init <target-dir> [--force] | ste.mjs detect [project-root]");
   return 2;
 }
 

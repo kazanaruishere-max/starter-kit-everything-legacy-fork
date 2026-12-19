@@ -63,6 +63,7 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `.handoff/archive/SUMMARY.md` | Rolling <= 10-line summary of archived handoffs | `lead` | C |
 | `.handoff/evidence/TASK-M2-002.md` | T2 verification evidence record | `verifier` | C |
 | `.handoff/evidence/TASK-M2-003.md` | T3 verification evidence record | `verifier` | C |
+| `.handoff/evidence/TASK-M2-007.md` | T7 verification evidence record | `verifier` | C |
 | `.handoff/research/AUDIT-2026-12-19.md` | Phase-0 gap audit (5 pillars, cited) | `lead` | B |
 | `.handoff/plans/PLAN-002-ste-hardening.md` | Hardening plan (T1–T8 order) | `lead` | B |
 | `.handoff/tasks/TASK-M2-002..008-*.md` | Hardening task packets T2–T8 (DRAFT) | `lead` | B |

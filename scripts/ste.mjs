@@ -3,8 +3,8 @@
 // Subcommands: check [root] | init <target> [--force]
 // Node is STE tooling only — never a dependency of user projects.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync } from "node:fs";
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -94,6 +94,7 @@ const REQUIRED = [
   ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml",
   ".github/ISSUE_TEMPLATE/config.yml",
   ".handoff/STATE.md", ".handoff/latest.md", ".handoff/plans/PLAN-REGISTER.md", ".handoff/tasks/TASK-INDEX.md",
+  "docs/project/threat-model.md", ".github/dependabot.yml", "hooks/pre-commit",
   ".handoff/tasks/TASK-000-EXAMPLE.md", ".handoff/research/BRIEF-TEMPLATE.md",
   ".handoff/steering/STEER-TEMPLATE.md", "scripts/ste-check.ps1",
 ];
@@ -416,12 +417,130 @@ function runCheck(root) {
   return 0;
 }
 
+// ---- secret scanning & audit (T4) ---------------------------------------
+
+const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".worktrees", "dist", "build"]);
+const SECRET_PATTERNS = [
+  ["aws-access-key", /\bAKIA[0-9A-Z]{16}\b/],
+  ["github-token", /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
+  ["private-key", /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/],
+  ["slack-token", /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/],
+  ["stripe-live-key", /\bsk_live_[A-Za-z0-9]{20,}\b/],
+  ["generic-assignment", /(?:api[_-]?key|secret|token|password|passwd|pwd)\s*[:=]\s*["'][^"'\s]{8,}["']/i],
+];
+
+function walkFiles(root, dir = root, out = []) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(e.name)) continue;
+    const full = join(dir, e.name);
+    if (e.isDirectory()) walkFiles(root, full, out);
+    else if (e.isFile()) out.push(full);
+  }
+  return out;
+}
+
+function scanText(text, rel) {
+  const hits = [];
+  if (text.includes("\u0000")) return hits;
+  text.split(/\r?\n/).forEach((line, i) => {
+    for (const [rule, re] of SECRET_PATTERNS) {
+      if (re.test(line)) hits.push({ rel, line: i + 1, rule });
+    }
+  });
+  return hits;
+}
+
+function stagedFiles(root) {
+  const r = spawnSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACM"], { cwd: root, encoding: "utf8" });
+  if (r.status !== 0) return null;
+  return r.stdout.split(/\r?\n/).filter(Boolean);
+}
+
+function scanTargets(root, staged) {
+  const files = staged ? stagedFiles(root) : walkFiles(root).map((f) => toPosix(relative(root, f)));
+  if (files == null) { console.error("secret-scan: git failed (not a repo?)"); return null; }
+  const hits = [];
+  for (const rel of files) {
+    let text;
+    if (staged) {
+      const r = spawnSync("git", ["show", `:${rel}`], { cwd: root, encoding: "utf8" });
+      if (r.status !== 0) continue;
+      text = r.stdout;
+    } else {
+      if (!existsSync(join(root, rel))) continue;
+      text = readFileSync(join(root, rel), "utf8");
+    }
+    hits.push(...scanText(text, rel));
+  }
+  return hits;
+}
+
+function runSecretScan(root, staged) {
+  const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
+  if (gl.status === 0) {
+    console.log(`gitleaks found; running full dir scan (${staged ? "staged mode still scans the tree" : "tree"})`);
+    const r = spawnSync("gitleaks", ["dir", "--no-banner", "--redact", "."], { cwd: root, stdio: "inherit" });
+    return r.status ?? 1;
+  }
+  console.warn("WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.");
+  const hits = scanTargets(root, staged);
+  if (hits == null) return 2;
+  for (const h of hits) console.error(`SECRET? ${h.rel}:${h.line} (${h.rule})`);
+  if (hits.length > 0) { console.error(`secret-scan FAILED: ${hits.length} finding(s)`); return 1; }
+  console.log("secret-scan OK: no matches (regex fallback)");
+  return 0;
+}
+
+function runAudit(root) {
+  const problems = [];
+  const pkg = readText(root, "package.json");
+  if (pkg) {
+    const p = JSON.parse(pkg);
+    const deps = Object.keys(p.dependencies ?? {});
+    const dev = Object.keys(p.devDependencies ?? {});
+    console.log(`audit: ${deps.length} runtime dependencies, ${dev.length} dev dependencies`);
+    if ((deps.length > 0 || dev.length > 0) && !existsSync(join(root, "package-lock.json"))) {
+      problems.push("dependencies declared without package-lock.json; cannot audit - commit a lockfile");
+    }
+  }
+  console.log(`audit: LICENSE ${existsSync(join(root, "LICENSE")) ? "present" : "MISSING"}`);
+  if (!existsSync(join(root, "LICENSE"))) problems.push("LICENSE missing");
+  const logDirs = [".handoff", "logs"].filter((d) => existsSync(join(root, d)));
+  let secretHits = 0;
+  for (const f of logDirs.flatMap((d) => walkFiles(root, join(root, d)))) {
+    if (!f.endsWith(".md") && !f.endsWith(".log") && !f.endsWith(".jsonl")) continue;
+    secretHits += scanText(readFileSync(f, "utf8"), toPosix(relative(root, f))).length;
+  }
+  console.log(`audit: secrets in logs/handoff: ${secretHits}`);
+  if (secretHits > 0) problems.push(`${secretHits} possible secret(s) in logs/handoff`);
+  console.log("audit: SBOM (optional, zero-dep): npm sbom --sbom-format=cyclonedx > sbom.json");
+  if (problems.length > 0) { for (const p of problems) console.error(`AUDIT: ${p}`); return 1; }
+  console.log("audit OK");
+  return 0;
+}
+
+function runHooks(root, install) {
+  if (install) {
+    const r = spawnSync("git", ["config", "core.hooksPath", "hooks"], { cwd: root, stdio: "inherit" });
+    if (r.status !== 0) { console.error("hooks: git config failed (is this a git repo?)"); return 2; }
+    console.log("hooks: installed core.hooksPath=hooks");
+  }
+  const r = spawnSync("git", ["config", "--get", "core.hooksPath"], { cwd: root, encoding: "utf8" });
+  console.log(`hooks: core.hooksPath=${(r.stdout ?? "").trim() || "(unset)"}`);
+  return 0;
+}
+
 // ---- init ----------------------------------------------------------------
 
 const SKIP_TOP = new Set([".git", ".worktrees"]);
 
 function runInit(srcRoot, target, force) {
   const dest = resolve(target);
+  const repoReal = lstatSync(srcRoot).isSymbolicLink() ? resolve(srcRoot) : srcRoot;
+  if (dest === repoReal || dest === parse(dest).root) {
+    console.error(`Refusing to initialize into '${dest}': target must not be the template root or a filesystem root.`);
+    return 1;
+  }
   if (existsSync(dest) && readdirSync(dest).length > 0 && !force) {
     console.error(`Target '${dest}' is not empty. Re-run with --force to overwrite template files.`);
     return 1;
@@ -467,7 +586,16 @@ function main(argv) {
   if (cmd === "detect") {
     return runDetect(rest[0] ? resolve(rest[0]) : repoRoot);
   }
-  console.error("Usage: ste.mjs check [root] | ste.mjs init <target-dir> [--force] | ste.mjs detect [project-root]");
+  if (cmd === "secret-scan") {
+    return runSecretScan(rest[0] && !rest[0].startsWith("-") ? resolve(rest[0]) : repoRoot, rest.includes("--staged"));
+  }
+  if (cmd === "audit") {
+    return runAudit(rest[0] ? resolve(rest[0]) : repoRoot);
+  }
+  if (cmd === "hooks") {
+    return runHooks(repoRoot, rest.includes("--install"));
+  }
+  console.error("Usage: ste.mjs check [root] | detect [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | init <target> [--force]");
   return 2;
 }
 

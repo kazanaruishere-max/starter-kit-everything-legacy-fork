@@ -57,4 +57,18 @@ Never list a command that does not exist in the target repo; never claim a comma
 
 - Golden/regression tests must be deterministic (fixed seeds, no flaky external network calls).
 - Raw command outputs must be attached verbatim to PRs or report-backs.
-- `TBD-PRESET` markers are legal only while `steered: false`; `scripts/ste-check.ps1` fails if any remain once `steered: true`.
+- `TBD-PRESET` markers are legal only while `steered: false`; `scripts/ste.mjs check` fails if any remain once `steered: true`.
+
+## Production Profile Additions (`ste.config.json` -> `profile: "production"`)
+
+```powershell
+node scripts/ste.mjs audit .          # dependency/license/log-secret audit
+node scripts/ste.mjs secret-scan .    # gitleaks when installed, else Node regex fallback
+# SBOM (optional, zero-dep): npm sbom --sbom-format=cyclonedx > sbom.json
+```
+
+- No `TBD-VERIFY` placeholders may remain in this file (enforced by `ste-check`).
+- Dependency audit requires a lockfile for every declared dependency set.
+- License review per dependency is an operator step; record findings in `docs/project/decision-log.md`.
+- No secrets in logs or handoff files (checked by `audit`).
+- CI is required before release (`GATE-RELEASE`); release checklist is human-gated.

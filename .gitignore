@@ -2,8 +2,17 @@
 .env
 .env.*
 !.env.example
+.envrc
 *.secrets
 *.enc
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+.aws/
+.ssh/
+*credential*
 
 # Databases, logs & local artifacts
 *.db

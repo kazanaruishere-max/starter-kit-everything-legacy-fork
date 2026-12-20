@@ -2,6 +2,10 @@
 
 # Starter Kit Everything (STE)
 
+> **Moved:** This repository has moved to the standalone (non-fork) home:
+> [`kazanaruishere-max/starter-kit-everything-v2`](https://github.com/kazanaruishere-max/starter-kit-everything-v2).
+> This fork is kept for history and will be archived; please use the v2 repository for development, issues, and releases.
+
 **From idea to operating project — in any agent harness.**
 
 Harness-neutral, contract-driven starter kit for any software project:
